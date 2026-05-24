@@ -139,7 +139,7 @@ const commands = [
     .toJSON()
 ];
 
-const rest = new REST({ version: "10" }).setToken(process.env.TOKEN);
+const rest = new REST({ version: "10" }).setToken(process.env.DISCORD_TOKEN);
 
 /* =========================
    READY
@@ -365,4 +365,4 @@ if (interaction.customId === "watch_hidden" || interaction.customId === "watch_a
    LOGIN
    ========================= */
 
-client.login(process.env.TOKEN);
+client.login(process.env.DISCORD_TOKEN);
