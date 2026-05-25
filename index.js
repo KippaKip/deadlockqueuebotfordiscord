@@ -1,5 +1,6 @@
 require("dotenv").config();
 console.log("START");
+
 const {
   Client,
   GatewayIntentBits,
@@ -56,7 +57,7 @@ const LOBBIES = {
 const BANNER = "https://i.imgur.com/go5i4Ze.png";
 
 /* =========================
-   SPECTATORS (FIXED SYSTEM)
+   SPECTATORS
    ========================= */
 
 const spectators = {
@@ -84,7 +85,7 @@ function getLobbyChannel(guild, key) {
 }
 
 /* =========================
-   EMBED BUILDER (FIXED DISPLAY)
+   EMBED BUILDER
    ========================= */
 
 function buildLobbyEmbed(guild) {
@@ -199,7 +200,7 @@ async function sendLobbyPanel(channel) {
 }
 
 /* =========================
-   AUTO UPDATE (FIXED)
+   AUTO UPDATE
    ========================= */
 
 client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
@@ -223,29 +224,9 @@ client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
     const isStillHidden = newChannel === hiddenId;
     const isStillArch = newChannel === archId;
 
-    // =========================
     // REMOVE SPECTATOR IF THEY LEAVE LOBBY VC
-    // =========================
     if ((wasHidden && !isStillHidden) || (wasArch && !isStillArch)) {
       resetSpectator(memberId);
-
-      // OPTIONAL FIX: unmute when leaving spectate
-      try {
-        const member = await guild.members.fetch(memberId);
-        if (member.voice.serverMute) {
-          await member.voice.setMute(false);
-        }
-      } catch (err) {
-        console.log("Unmute failed:", err.message);
-      }
-    }
-
-    // =========================
-    // ADD SPECTATOR IF THEY JOIN VIA BOT FLOW
-    // (optional safety sync)
-    // =========================
-    if (newChannel === hiddenId || newChannel === archId) {
-      // do nothing unless they clicked watch button (already tracked)
     }
 
     const embed = buildLobbyEmbed(guild);
@@ -255,6 +236,7 @@ client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
     console.error(err);
   }
 });
+
 /* =========================
    INTERACTIONS
    ========================= */
@@ -284,6 +266,7 @@ client.on(Events.InteractionCreate, async interaction => {
      ========================= */
 
   let key;
+
   if (interaction.customId === "join_hidden") key = "hidden";
   if (interaction.customId === "join_arch") key = "arch";
 
@@ -320,46 +303,47 @@ client.on(Events.InteractionCreate, async interaction => {
     }
   }
 
-/* =========================
-   WATCH LOGIC
-   ========================= */
+  /* =========================
+     WATCH LOGIC
+     ========================= */
 
-if (interaction.customId === "watch_hidden" || interaction.customId === "watch_arch") {
-  const key = interaction.customId === "watch_hidden" ? "hidden" : "arch";
-  const channel = getLobbyChannel(guild, key);
+  if (
+    interaction.customId === "watch_hidden" ||
+    interaction.customId === "watch_arch"
+  ) {
+    const key =
+      interaction.customId === "watch_hidden"
+        ? "hidden"
+        : "arch";
 
-  try {
-    // 1. Move user first (this is the real action)
-    await member.voice.setChannel(channel);
+    const channel = getLobbyChannel(guild, key);
 
-    // 2. Try to mute (optional, may fail if permissions missing)
     try {
-      await member.voice.setMute(true);
-    } catch (e) {
-      console.log("Mute failed (permissions issue)");
+      // Move user into VC
+      await member.voice.setChannel(channel);
+
+      // Set spectator state
+      resetSpectator(member.id);
+      spectators[key].add(member.id);
+
+      // Refresh embed immediately
+      await updatePanel();
+
+      return interaction.reply({
+        content: `👁 Behold, the ritual for the ${LOBBIES[key].name}`,
+        flags: 64
+      });
+
+    } catch (err) {
+      console.error(err);
+
+      return interaction.reply({
+        content: "❌ You are unworthy to behold the ritual.",
+        flags: 64
+      });
     }
-
-    // 3. NOW set spectator state (important placement)
-    resetSpectator(member.id);          // clear old state
-    spectators[key].add(member.id);     // set new state
-
-    // 4. Refresh UI so embed updates immediately
-    await updatePanel();
-
-    return interaction.reply({
-      content: `👁 Behold, the ritual for the ${LOBBIES[key].name}`,
-      flags: 64
-    });
-
-  } catch (err) {
-    console.error(err);
-    return interaction.reply({
-      content: "❌ You are unworthy to behold the ritual.",
-      flags: 64
-    });
   }
-} // closes WATCH IF BLOCK
-}); // closes InteractionCreate
+});
 
 /* =========================
    LOGIN
